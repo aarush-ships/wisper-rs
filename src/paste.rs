@@ -10,8 +10,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+#[cfg(not(target_os = "linux"))]
+use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{MenuEvent, MenuId};
+#[cfg(not(target_os = "linux"))]
+use tray_icon::{Icon, TrayIconBuilder};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconEvent};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeySignal {
@@ -296,34 +300,43 @@ pub struct TrayService {
 
 impl TrayService {
     pub fn new() -> Result<Self, String> {
-        let menu = Menu::new();
-        let show_item = MenuItem::new("Show WhisperLite", true, None);
-        let toggle_item = MenuItem::new("Start / Stop Dictation", true, None);
-        let quit_item = MenuItem::new("Quit", true, None);
-        menu.append(&show_item)
-            .map_err(|e| format!("Tray menu error: {e}"))?;
-        menu.append(&toggle_item)
-            .map_err(|e| format!("Tray menu error: {e}"))?;
-        menu.append(&PredefinedMenuItem::separator())
-            .map_err(|e| format!("Tray menu error: {e}"))?;
-        menu.append(&quit_item)
-            .map_err(|e| format!("Tray menu error: {e}"))?;
+        #[cfg(target_os = "linux")]
+        return Err(
+            "System tray disabled on Linux (no GTK event loop); running in window mode."
+                .to_string(),
+        );
 
-        let icon = build_tray_icon()?;
-        let tray = TrayIconBuilder::new()
-            .with_tooltip("WhisperLite Dictation")
-            .with_icon(icon)
-            .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
-            .build()
-            .map_err(|e| format!("System tray init failed: {e}"))?;
+        #[cfg(not(target_os = "linux"))]
+        {
+            let menu = Menu::new();
+            let show_item = MenuItem::new("Show WhisperLite", true, None);
+            let toggle_item = MenuItem::new("Start / Stop Dictation", true, None);
+            let quit_item = MenuItem::new("Quit", true, None);
+            menu.append(&show_item)
+                .map_err(|e| format!("Tray menu error: {e}"))?;
+            menu.append(&toggle_item)
+                .map_err(|e| format!("Tray menu error: {e}"))?;
+            menu.append(&PredefinedMenuItem::separator())
+                .map_err(|e| format!("Tray menu error: {e}"))?;
+            menu.append(&quit_item)
+                .map_err(|e| format!("Tray menu error: {e}"))?;
 
-        Ok(Self {
-            _tray: tray,
-            show_id: show_item.id().clone(),
-            toggle_id: toggle_item.id().clone(),
-            quit_id: quit_item.id().clone(),
-        })
+            let icon = build_tray_icon()?;
+            let tray = TrayIconBuilder::new()
+                .with_tooltip("WhisperLite Dictation")
+                .with_icon(icon)
+                .with_menu(Box::new(menu))
+                .with_menu_on_left_click(false)
+                .build()
+                .map_err(|e| format!("System tray init failed: {e}"))?;
+
+            Ok(Self {
+                _tray: tray,
+                show_id: show_item.id().clone(),
+                toggle_id: toggle_item.id().clone(),
+                quit_id: quit_item.id().clone(),
+            })
+        }
     }
 
     pub fn ids(&self) -> (MenuId, MenuId, MenuId) {
@@ -371,6 +384,7 @@ pub fn spawn_tray_listeners(
 }
 
 /// Generates a crisp 16x16 Gallery Stone accent microphone icon (zero external assets).
+#[cfg(not(target_os = "linux"))]
 fn build_tray_icon() -> Result<Icon, String> {
     const W: usize = 16;
     let mut rgba = vec![0_u8; W * W * 4];
@@ -546,7 +560,10 @@ mod tests {
 
     #[test]
     fn normalize_hotkey_handles_common_shortcuts() {
-        assert_eq!(normalize_hotkey_spec("Ctrl+Space").unwrap(), "control+Space");
+        assert_eq!(
+            normalize_hotkey_spec("Ctrl+Space").unwrap(),
+            "control+Space"
+        );
         assert_eq!(
             normalize_hotkey_spec("Ctrl+Shift+d").unwrap(),
             "control+shift+KeyD"

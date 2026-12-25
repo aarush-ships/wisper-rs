@@ -27,21 +27,24 @@ pub const LOCAL_MODELS: &[LocalModelSpec] = &[
         label: "Whisper Tiny EN (Q5_1) - ~31 MB disk, ~110 MB active RAM",
         disk_mb: 31,
         est_peak_ram_mb: 110,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin",
+        download_url:
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin",
     },
     LocalModelSpec {
         id: "ggml-tiny-q5_1",
         label: "Whisper Tiny Multilingual (Q5_1) - ~32 MB disk, ~115 MB active RAM",
         disk_mb: 32,
         est_peak_ram_mb: 115,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+        download_url:
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
     },
     LocalModelSpec {
         id: "ggml-base.en-q5_1",
         label: "Whisper Base EN (Q5_1) - ~57 MB disk, ~142 MB active RAM",
         disk_mb: 57,
         est_peak_ram_mb: 142,
-        download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+        download_url:
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
     },
 ];
 
@@ -177,19 +180,23 @@ pub fn validate_endpoint_url(raw_url: &str) -> Result<String, String> {
         return Err("Custom endpoint URL cannot be empty.".to_string());
     }
     if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) || trimmed.contains('\\') {
-        return Err("Endpoint URL cannot contain whitespace, control chars, or backslashes.".to_string());
+        return Err(
+            "Endpoint URL cannot contain whitespace, control chars, or backslashes.".to_string(),
+        );
     }
 
-    let scheme_end = trimmed
-        .find("://")
-        .ok_or_else(|| "Endpoint URL must start with https:// (or http:// for localhost).".to_string())?;
+    let scheme_end = trimmed.find("://").ok_or_else(|| {
+        "Endpoint URL must start with https:// (or http:// for localhost).".to_string()
+    })?;
     let scheme = trimmed[..scheme_end].to_ascii_lowercase();
     let after_scheme = &trimmed[scheme_end + 3..];
     let is_http = match scheme.as_str() {
         "https" => false,
         "http" => true,
         _ => {
-            return Err("Endpoint URL must start with https:// (or http:// for localhost).".to_string());
+            return Err(
+                "Endpoint URL must start with https:// (or http:// for localhost).".to_string(),
+            );
         }
     };
 

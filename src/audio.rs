@@ -161,12 +161,7 @@ impl CaptureShared {
         }
     }
 
-    fn ingest_interleaved<T: Copy>(
-        &self,
-        data: &[T],
-        channels: usize,
-        to_f32: impl Fn(T) -> f32,
-    ) {
+    fn ingest_interleaved<T: Copy>(&self, data: &[T], channels: usize, to_f32: impl Fn(T) -> f32) {
         if let Ok(mut guard) = self.inner.try_lock() {
             let CaptureInner {
                 samples,
@@ -210,7 +205,9 @@ impl AudioRecorder {
         let sample_format = supported.sample_format();
         let config: StreamConfig = supported.into();
         if config.sample_rate.0 == 0 || config.channels == 0 {
-            return Err("Microphone reported invalid sample rate or channel count (0).".to_string());
+            return Err(
+                "Microphone reported invalid sample rate or channel count (0).".to_string(),
+            );
         }
         let channels = config.channels as usize;
         let shared = Arc::new(CaptureShared::new(config.sample_rate.0 as usize));
@@ -235,7 +232,11 @@ impl AudioRecorder {
     }
 
     pub fn take_error(&self) -> Option<String> {
-        self.shared.stream_error.lock().ok().and_then(|mut g| g.take())
+        self.shared
+            .stream_error
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take())
     }
 
     pub fn stop_and_prepare(mut self, vad_threshold: f32) -> Result<Vec<f32>, String> {
@@ -261,7 +262,7 @@ fn build_capture_stream(
     shared: &Arc<CaptureShared>,
 ) -> Result<Stream, String> {
     let err_shared = Arc::clone(shared);
-    let err_fn = move |err| err_shared.set_error(err.to_string());
+    let err_fn = move |err: cpal::StreamError| err_shared.set_error(err.to_string());
 
     match format {
         SampleFormat::F32 => {
@@ -277,7 +278,9 @@ fn build_capture_stream(
             let s = Arc::clone(shared);
             device.build_input_stream(
                 config,
-                move |data: &[i16], _| s.ingest_interleaved(data, channels, |v| v as f32 / 32_768.0),
+                move |data: &[i16], _| {
+                    s.ingest_interleaved(data, channels, |v| v as f32 / 32_768.0)
+                },
                 err_fn,
                 None,
             )
@@ -363,8 +366,14 @@ mod tests {
         assert_eq!(&wav[36..40], b"data");
         assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 8);
         assert_eq!(i16::from_le_bytes(wav[44..46].try_into().unwrap()), 0);
-        assert_eq!(i16::from_le_bytes(wav[46..48].try_into().unwrap()), i16::MAX);
-        assert_eq!(i16::from_le_bytes(wav[48..50].try_into().unwrap()), -i16::MAX);
+        assert_eq!(
+            i16::from_le_bytes(wav[46..48].try_into().unwrap()),
+            i16::MAX
+        );
+        assert_eq!(
+            i16::from_le_bytes(wav[48..50].try_into().unwrap()),
+            -i16::MAX
+        );
         assert_eq!(i16::from_le_bytes(wav[50..52].try_into().unwrap()), 0);
     }
 

@@ -126,7 +126,10 @@ fn request_model_stream(
                 .map_err(|e| format!("Download retry failed: {}", summarize_ureq_error(e, None)))?;
             Ok((fresh, 0))
         }
-        Err(e) => Err(format!("Model download failed: {}", summarize_ureq_error(e, None))),
+        Err(e) => Err(format!(
+            "Model download failed: {}",
+            summarize_ureq_error(e, None)
+        )),
     }
 }
 
@@ -161,7 +164,9 @@ fn download_model_resumable(
         request_model_stream(&agent, &url, existing, saved_etag.as_deref())?;
     let status = resp.status();
     if (300..400).contains(&status) {
-        return Err(format!("Unexpected redirect response (HTTP {status}) during model download."));
+        return Err(format!(
+            "Unexpected redirect response (HTTP {status}) during model download."
+        ));
     }
     let append = status == 206 && start_offset > 0;
     if !append {
@@ -226,8 +231,12 @@ fn download_model_resumable(
             "Incomplete download ({written} of {total} bytes); click Download to resume."
         ));
     }
-    fs::rename(&part_path, &final_path)
-        .map_err(|e| format!("Failed to finalize model file {}: {e}", final_path.display()))?;
+    fs::rename(&part_path, &final_path).map_err(|e| {
+        format!(
+            "Failed to finalize model file {}: {e}",
+            final_path.display()
+        )
+    })?;
     let _ = fs::remove_file(&etag_path);
     Ok(final_path)
 }
@@ -470,7 +479,8 @@ pub fn build_multipart_wav_body(
     for (name, value) in fields {
         body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         body.extend_from_slice(
-            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
+            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+                .as_bytes(),
         );
     }
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -484,8 +494,8 @@ pub fn build_multipart_wav_body(
 }
 
 pub fn parse_stt_response(provider_id: &str, json_body: &str) -> Result<String, String> {
-    let parsed: Value = serde_json::from_str(json_body)
-        .map_err(|e| format!("Invalid STT JSON response: {e}"))?;
+    let parsed: Value =
+        serde_json::from_str(json_body).map_err(|e| format!("Invalid STT JSON response: {e}"))?;
     let text = match provider_id {
         "deepgram" => parsed
             .pointer("/results/channels/0/alternatives/0/transcript")
@@ -532,7 +542,10 @@ pub fn transcribe_cloud_stt(
     let agent = api_agent(45);
 
     let resp = if spec.id == "deepgram" {
-        let dg_url = format!("{url}?model={}&smart_format=true", url_encode_query_value(model_id));
+        let dg_url = format!(
+            "{url}?model={}&smart_format=true",
+            url_encode_query_value(model_id)
+        );
         let mut req = agent.post(&dg_url).set("Content-Type", "audio/wav");
         if let Some(ref k) = key {
             req = req.set("Authorization", &format!("Token {k}"));
@@ -544,7 +557,11 @@ pub fn transcribe_cloud_stt(
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let boundary = format!("----WhisperLite{nanos:x}");
-        let model_field = if spec.id == "elevenlabs" { "model_id" } else { "model" };
+        let model_field = if spec.id == "elevenlabs" {
+            "model_id"
+        } else {
+            "model"
+        };
         let body = build_multipart_wav_body(&boundary, &[(model_field, model_id)], wav_bytes);
         let mut req = agent.post(&url).set(
             "Content-Type",
@@ -675,8 +692,7 @@ mod tests {
             "Clean sentence."
         );
         assert_eq!(
-            parse_assistant_response("anthropic", r#"{"content":[{"text":"Polished."}]}"#)
-                .unwrap(),
+            parse_assistant_response("anthropic", r#"{"content":[{"text":"Polished."}]}"#).unwrap(),
             "Polished."
         );
         assert!(parse_assistant_response("anthropic", r#"{}"#).is_err());

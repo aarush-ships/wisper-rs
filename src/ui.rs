@@ -139,10 +139,8 @@ impl WhisperLiteApp {
                 let ctx_tray = egui_ctx.clone();
                 spawn_tray_listeners(show_id, toggle_id, quit_id, move |action| {
                     if action == TrayAction::Show {
-                        ctx_tray.send_viewport_cmd_to(
-                            ViewportId::ROOT,
-                            ViewportCommand::Visible(true),
-                        );
+                        ctx_tray
+                            .send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Visible(true));
                         ctx_tray.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
                     }
                     if let Ok(tx) = tx_tray.lock() {
@@ -269,7 +267,10 @@ impl WhisperLiteApp {
             Ok(()) => {
                 self.config.hotkey = candidate.clone();
                 if self.persist() {
-                    self.set_status(BannerTone::Info, format!("Global hotkey bound: {candidate}"));
+                    self.set_status(
+                        BannerTone::Info,
+                        format!("Global hotkey bound: {candidate}"),
+                    );
                 }
             }
             Err(err) => self.set_status(BannerTone::Error, err),
@@ -539,16 +540,18 @@ impl WhisperLiteApp {
             && self.last_idle_check.elapsed() >= Duration::from_secs(1)
         {
             self.last_idle_check = Instant::now();
-            if let Ok(mut guard) = self.engine.try_lock() {
-                if guard.unload_if_idle(self.config.idle_unload_secs) {
-                    self.set_status(
-                        BannerTone::Info,
-                        format!(
-                            "Idle timeout ({}s) | Model unloaded",
-                            self.config.idle_unload_secs
-                        ),
-                    );
-                }
+            let unloaded = self
+                .engine
+                .try_lock()
+                .is_ok_and(|mut guard| guard.unload_if_idle(self.config.idle_unload_secs));
+            if unloaded {
+                self.set_status(
+                    BannerTone::Info,
+                    format!(
+                        "Idle timeout ({}s) | Model unloaded",
+                        self.config.idle_unload_secs
+                    ),
+                );
             }
         }
         if self.phase == DictationPhase::Recording
@@ -630,7 +633,7 @@ impl WhisperLiteApp {
                     .frame(
                         egui::Frame::none()
                             .fill(tokens.surface)
-                            .stroke(Stroke::new(1.0, tokens.border))
+                            .stroke(Stroke::new(1.0_f32, tokens.border))
                             .rounding(Rounding::same(6.0))
                             .inner_margin(egui::Margin::symmetric(12.0, 8.0)),
                     )
@@ -683,9 +686,12 @@ impl WhisperLiteApp {
             ui.heading(RichText::new("WhisperLite Setup").strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!("Step {} of {TOTAL_STEPS}", self.walkthrough_step + 1))
-                        .color(tokens.muted)
-                        .monospace(),
+                    RichText::new(format!(
+                        "Step {} of {TOTAL_STEPS}",
+                        self.walkthrough_step + 1
+                    ))
+                    .color(tokens.muted)
+                    .monospace(),
                 );
             });
         });
@@ -763,7 +769,10 @@ impl WhisperLiteApp {
                     Ok(Some(text)) => text,
                     Ok(None) => String::new(),
                     Err(err) => {
-                        self.set_status(BannerTone::Warning, format!("Clipboard read error: {err}"));
+                        self.set_status(
+                            BannerTone::Warning,
+                            format!("Clipboard read error: {err}"),
+                        );
                         String::new()
                     }
                 }
@@ -771,11 +780,18 @@ impl WhisperLiteApp {
                 String::new()
             };
             self.sandbox_output = expand_snippets(&after_dict, &self.config.snippets, &clip);
-            self.set_status(BannerTone::Info, format!("Preview: {}", self.sandbox_output));
+            self.set_status(
+                BannerTone::Info,
+                format!("Preview: {}", self.sandbox_output),
+            );
         }
         if !self.sandbox_output.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new(&self.sandbox_output).color(tokens.ink).strong());
+            ui.label(
+                RichText::new(&self.sandbox_output)
+                    .color(tokens.ink)
+                    .strong(),
+            );
         }
     }
 
@@ -830,7 +846,10 @@ impl WhisperLiteApp {
             let got_mb = dl.downloaded.load(Ordering::Relaxed) as f64 / (1024.0 * 1024.0);
             let total_mb = dl.total.load(Ordering::Relaxed) as f64 / (1024.0 * 1024.0);
             let text = if total_mb > 0.0 {
-                format!("Downloading {} ({got_mb:.1} / {total_mb:.1} MB)", dl.model_id)
+                format!(
+                    "Downloading {} ({got_mb:.1} / {total_mb:.1} MB)",
+                    dl.model_id
+                )
             } else {
                 format!("Downloading {} ({got_mb:.1} MB)", dl.model_id)
             };
@@ -861,10 +880,12 @@ impl WhisperLiteApp {
                     );
                 }
                 if loaded_id.is_some() && ui.button("Unload Now").clicked() {
-                    if let Ok(mut guard) = self.engine.try_lock() {
-                        if guard.unload_now() {
-                            self.set_status(BannerTone::Info, "Local Whisper model unloaded.");
-                        }
+                    let unloaded = self
+                        .engine
+                        .try_lock()
+                        .is_ok_and(|mut guard| guard.unload_now());
+                    if unloaded {
+                        self.set_status(BannerTone::Info, "Local Whisper model unloaded.");
                     }
                 }
             });
@@ -1133,7 +1154,9 @@ impl WhisperLiteApp {
                         "Enter both a snippet trigger and expansion.",
                     );
                 } else {
-                    self.config.snippets.push(SnippetEntry { trigger, expansion });
+                    self.config
+                        .snippets
+                        .push(SnippetEntry { trigger, expansion });
                     self.new_snip_trigger.clear();
                     self.new_snip_expand.clear();
                     self.persist();
@@ -1148,7 +1171,11 @@ impl WhisperLiteApp {
             .show(ui, |ui| {
                 for (idx, snip) in self.config.snippets.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&snip.trigger).monospace().color(tokens.accent));
+                        ui.label(
+                            RichText::new(&snip.trigger)
+                                .monospace()
+                                .color(tokens.accent),
+                        );
                         ui.label(&snip.expansion);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("Delete").clicked() {
@@ -1169,7 +1196,11 @@ impl WhisperLiteApp {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.active_tab, Tab::Dictate, "Dictate");
             ui.selectable_value(&mut self.active_tab, Tab::ModelsByok, "Models & BYOK");
-            ui.selectable_value(&mut self.active_tab, Tab::Dictionary, "Dictionary & Snippets");
+            ui.selectable_value(
+                &mut self.active_tab,
+                Tab::Dictionary,
+                "Dictionary & Snippets",
+            );
             ui.selectable_value(&mut self.active_tab, Tab::History, "History");
             ui.selectable_value(&mut self.active_tab, Tab::Settings, "Settings");
         });
@@ -1245,7 +1276,8 @@ impl WhisperLiteApp {
         });
 
         ui.add_space(16.0);
-        if let Some(latest) = self.history.iter().next().cloned() {
+        let latest_opt = self.history.iter().next().cloned();
+        if let Some(latest) = latest_opt {
             let mut copy_clicked = false;
             let mut retry_clicked = false;
             card_frame(tokens).show(ui, |ui| {
@@ -1310,7 +1342,10 @@ impl WhisperLiteApp {
             );
             self.render_byok_dropdowns(ui, tokens);
             ui.add_space(12.0);
-            if ui.add(primary_button("Save Provider Settings", tokens)).clicked() {
+            if ui
+                .add(primary_button("Save Provider Settings", tokens))
+                .clicked()
+            {
                 if let Err(err) = self.validate_custom_urls() {
                     self.set_status(BannerTone::Error, err);
                 } else if self.persist() {
@@ -1437,8 +1472,7 @@ impl WhisperLiteApp {
 
         ui.horizontal(|ui| {
             ui.label("Idle model unload (seconds):");
-            let resp =
-                ui.add(DragValue::new(&mut self.config.idle_unload_secs).range(10..=600));
+            let resp = ui.add(DragValue::new(&mut self.config.idle_unload_secs).range(10..=600));
             save_now |= resp.drag_stopped() || resp.lost_focus();
         });
         ui.horizontal(|ui| {

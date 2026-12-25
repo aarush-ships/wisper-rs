@@ -230,8 +230,15 @@ mod tests {
 
         let mut sharp_s = BTreeMap::new();
         sharp_s.insert("s".to_string(), "S".to_string());
-        let out_sharp = apply_text_transforms("Straße", &sharp_s, &[], "");
-        assert_eq!(out_sharp, "StraSe");
+        // Unicode `to_lowercase()` keeps `ß` as `ß` (only `to_uppercase()` expands it to `SS`).
+        assert_eq!(apply_text_transforms("straße", &sharp_s, &[], ""), "Straße");
+        assert_eq!(apply_text_transforms("Straße", &sharp_s, &[], ""), "Straße");
+        let mut after_sharp_s = BTreeMap::new();
+        after_sharp_s.insert("e".to_string(), "E".to_string());
+        assert_eq!(
+            apply_text_transforms("Straße", &after_sharp_s, &[], ""),
+            "StraßE"
+        );
     }
 
     #[test]

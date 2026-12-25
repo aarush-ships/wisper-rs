@@ -9,6 +9,7 @@ pub struct MemorySnapshot {
     pub total_ram_mb: u32,
 }
 
+#[cfg(target_os = "windows")]
 const BYTES_PER_MIB: f64 = 1024.0 * 1024.0;
 /// Minimum headroom kept free for Windows + target foreground app.
 #[cfg_attr(not(feature = "local-whisper"), allow(dead_code))]

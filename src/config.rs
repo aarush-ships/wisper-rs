@@ -172,14 +172,17 @@ impl AppConfig {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed to create config dir {}: {e}", parent.display()))?;
         }
-        let encoded = toml::to_string_pretty(self)
-            .map_err(|e| format!("Failed to serialize config: {e}"))?;
+        let encoded =
+            toml::to_string_pretty(self).map_err(|e| format!("Failed to serialize config: {e}"))?;
         let tmp_path = path.with_extension("toml.tmp");
         fs::write(&tmp_path, encoded)
             .map_err(|e| format!("Failed to write temp config at {}: {e}", tmp_path.display()))?;
         if let Err(err) = fs::rename(&tmp_path, path) {
             let _ = fs::remove_file(&tmp_path);
-            return Err(format!("Failed to finalize config at {}: {err}", path.display()));
+            return Err(format!(
+                "Failed to finalize config at {}: {err}",
+                path.display()
+            ));
         }
         Ok(())
     }

@@ -28,7 +28,7 @@ pub const MIDNIGHT_SLATE: ThemeTokens = ThemeTokens {
     muted: Color32::from_rgb(0x9C, 0xA3, 0xAF),    // #9CA3AF
     accent: Color32::from_rgb(0x38, 0xBD, 0xF8),   // #38BDF8
     accent_ink: Color32::from_rgb(0x0B, 0x11, 0x1A),
-    border: Color32::from_rgb(0x2C, 0x31, 0x3D),   // #2C313D
+    border: Color32::from_rgb(0x2C, 0x31, 0x3D), // #2C313D
     success: Color32::from_rgb(0x34, 0xD3, 0x99),
     warning: Color32::from_rgb(0xFB, 0xBF, 0x24),
     danger: Color32::from_rgb(0xF8, 0x71, 0x71),
@@ -43,7 +43,7 @@ pub const GALLERY_STONE: ThemeTokens = ThemeTokens {
     muted: Color32::from_rgb(0x52, 0x56, 0x60),    // #525660
     accent: Color32::from_rgb(0x1D, 0x4E, 0xD8),   // #1D4ED8
     accent_ink: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-    border: Color32::from_rgb(0xDC, 0xDF, 0xE4),   // #DCDFE4
+    border: Color32::from_rgb(0xDC, 0xDF, 0xE4), // #DCDFE4
     success: Color32::from_rgb(0x16, 0x65, 0x34),
     warning: Color32::from_rgb(0xB4, 0x53, 0x09),
     danger: Color32::from_rgb(0xB9, 0x1C, 0x1C),
@@ -65,26 +65,30 @@ pub fn apply_theme(ctx: &egui::Context, dark_mode: bool) -> ThemeTokens {
     visuals.window_fill = tokens.surface;
     visuals.extreme_bg_color = tokens.elevated;
     visuals.faint_bg_color = tokens.surface;
-    visuals.override_text_color = Some(tokens.ink);
-    visuals.window_stroke = Stroke::new(1.0, tokens.border);
+    visuals.override_text_color = None;
+    visuals.window_stroke = Stroke::new(1.0_f32, tokens.border);
     visuals.window_rounding = Rounding::same(6.0);
     visuals.selection.bg_fill = tokens.accent;
-    visuals.selection.stroke = Stroke::new(1.0, tokens.accent_ink);
+    visuals.selection.stroke = Stroke::new(1.0_f32, tokens.accent_ink);
 
     visuals.widgets.noninteractive.bg_fill = tokens.surface;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, tokens.border);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, tokens.border);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, tokens.ink);
     visuals.widgets.noninteractive.rounding = Rounding::same(4.0);
 
     visuals.widgets.inactive.bg_fill = tokens.elevated;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, tokens.border);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, tokens.border);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, tokens.ink);
     visuals.widgets.inactive.rounding = Rounding::same(4.0);
 
     visuals.widgets.hovered.bg_fill = tokens.elevated;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, tokens.accent);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, tokens.accent);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, tokens.ink);
     visuals.widgets.hovered.rounding = Rounding::same(4.0);
 
-    visuals.widgets.active.bg_fill = tokens.accent;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, tokens.accent);
+    visuals.widgets.active.bg_fill = tokens.elevated;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, tokens.accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, tokens.ink);
     visuals.widgets.active.rounding = Rounding::same(4.0);
 
     let mut style = Style {
@@ -99,16 +103,20 @@ pub fn apply_theme(ctx: &egui::Context, dark_mode: bool) -> ThemeTokens {
 }
 
 pub fn primary_button(label: &str, tokens: ThemeTokens) -> Button<'static> {
-    Button::new(RichText::new(label.to_owned()).color(tokens.accent_ink).strong())
-        .fill(tokens.accent)
-        .stroke(Stroke::new(1.0, tokens.accent))
-        .rounding(Rounding::same(4.0))
+    Button::new(
+        RichText::new(label.to_owned())
+            .color(tokens.accent_ink)
+            .strong(),
+    )
+    .fill(tokens.accent)
+    .stroke(Stroke::new(1.0_f32, tokens.accent))
+    .rounding(Rounding::same(4.0))
 }
 
 pub fn card_frame(tokens: ThemeTokens) -> egui::Frame {
     egui::Frame::none()
         .fill(tokens.surface)
-        .stroke(Stroke::new(1.0, tokens.border))
+        .stroke(Stroke::new(1.0_f32, tokens.border))
         .rounding(Rounding::same(4.0))
         .inner_margin(egui::Margin::same(12.0))
 }

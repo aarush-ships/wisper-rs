@@ -1,0 +1,21 @@
+# Starter archive (kept outside git)
+whisper-lite.zip
+
+# Rust build artifacts
+/target
+
+# Local models & user config (never commit models or local state)
+*.bin
+*.part
+*.etag
+config.toml
+*.tmp
+*.log
+smoke.txt
+smoke-err.txt
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

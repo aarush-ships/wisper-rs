@@ -1,0 +1,104 @@
+name: Build Windows EXE (WhisperLite)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      enable_local_whisper:
+        description: "Bundle local whisper-rs (whisper.cpp) engine"
+        required: false
+        default: "true"
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup CMake (for whisper-rs-sys)
+        if: inputs.enable_local_whisper != 'false'
+        uses: lukka/get-cmake@v4
+
+      - name: Install LLVM/Clang (for whisper-rs-sys bindgen)
+        if: inputs.enable_local_whisper != 'false'
+        uses: KyleMayes/install-llvm-action@v2
+        with:
+          version: "18"
+
+      - name: Configure LIBCLANG_PATH
+        if: inputs.enable_local_whisper != 'false'
+        shell: pwsh
+        run: |
+          $llvmBin = Join-Path $env:LLVM_PATH "bin"
+          if (-not (Test-Path (Join-Path $llvmBin "libclang.dll"))) {
+            throw "libclang.dll not found under $llvmBin"
+          }
+          "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Configured LIBCLANG_PATH=$llvmBin"
+
+      - name: Lint with clippy (default features)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Lint with clippy (local-whisper feature)
+        if: inputs.enable_local_whisper != 'false'
+        run: cargo clippy --all-targets --features local-whisper -- -D warnings
+
+      - name: Run unit tests (default features)
+        run: cargo test --verbose
+
+      - name: Run unit tests (local-whisper feature)
+        if: inputs.enable_local_whisper != 'false'
+        run: cargo test --features local-whisper --verbose
+
+      - name: Build stripped single-file Windows EXE
+        shell: pwsh
+        env:
+          ENABLE_LOCAL_WHISPER: ${{ inputs.enable_local_whisper }}
+        run: |
+          if ($env:ENABLE_LOCAL_WHISPER -eq "false") {
+            cargo build --release
+          } else {
+            cargo build --release --features local-whisper
+          }
+
+      - name: Verify EXE smoke test & binary size
+        shell: pwsh
+        run: |
+          $exe = "target/release/whisper-lite.exe"
+          if (-not (Test-Path $exe)) { throw "EXE missing at $exe" }
+          $sizeMB = [math]::Round((Get-Item $exe).Length / 1MB, 2)
+          Write-Host "Built whisper-lite.exe ($sizeMB MB)"
+          $smokeOut = "smoke.txt"
+          $smokeErr = "smoke-err.txt"
+          Remove-Item $smokeOut, $smokeErr -Force -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $smokeOut -RedirectStandardError $smokeErr
+          if (Test-Path $smokeOut) { Get-Content $smokeOut }
+          if (Test-Path $smokeErr) {
+            $errText = Get-Content $smokeErr -Raw
+            if ($errText) { Write-Host "stderr: $errText" }
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "Smoke test failed with exit code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path $smokeOut) -or -not ((Get-Content $smokeOut -Raw) -match "smoke-test PASS")) {
+            throw "Smoke test output missing or lacked PASS marker"
+          }
+
+      - name: Upload portable Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: whisper-lite-windows-x64
+          path: target/release/whisper-lite.exe
+          retention-days: 30

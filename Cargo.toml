@@ -1,0 +1,44 @@
+[package]
+name = "whisper-lite"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-light (<150 MB RAM) pure-Rust voice dictation with OpenWhispr-style walkthrough, BYOK dropdowns, and offline quantized Whisper."
+license = "MIT"
+
+[features]
+default = []
+# Enable on GitHub Actions windows-latest runner with LLVM/CMake for bundled local whisper.cpp inference
+local-whisper = ["dep:whisper-rs"]
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow"] }
+egui = "0.29"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+arboard = "3.4"
+enigo = "0.2"
+cpal = "0.15"
+global-hotkey = "0.6"
+keyring = { version = "3.6", features = ["windows-native"] }
+tray-icon = "0.19"
+ureq = { version = "2.10", features = ["json"] }
+whisper-rs = { version = "0.13", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

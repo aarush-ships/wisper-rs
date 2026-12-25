@@ -37,11 +37,11 @@ jobs:
 
       - name: Setup CMake (for whisper-rs-sys)
         if: inputs.enable_local_whisper != 'false'
-        uses: lukka/get-cmake@v4
+        uses: lukka/get-cmake@v4.5.2
 
       - name: Install LLVM/Clang (for whisper-rs-sys bindgen)
         if: inputs.enable_local_whisper != 'false'
-        uses: KyleMayes/install-llvm-action@v2
+        uses: KyleMayes/install-llvm-action@v2.0.9
         with:
           version: "18"
 

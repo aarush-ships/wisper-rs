@@ -1,0 +1,284 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Windows (x64 .exe)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup CMake (for whisper-rs-sys)
+        uses: lukka/get-cmake@v4.5.2
+
+      - name: Install LLVM/Clang (for whisper-rs-sys bindgen)
+        uses: KyleMayes/install-llvm-action@v2.0.9
+        with:
+          version: "18"
+
+      - name: Configure LIBCLANG_PATH
+        shell: pwsh
+        run: |
+          $llvmBin = Join-Path $env:LLVM_PATH "bin"
+          if (-not (Test-Path (Join-Path $llvmBin "libclang.dll"))) {
+            throw "libclang.dll not found under $llvmBin"
+          }
+          "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build stripped Windows EXE (local-whisper enabled)
+        run: cargo build --release --features local-whisper
+
+      - name: Smoke test & stage asset
+        shell: pwsh
+        run: |
+          $src = "target/release/whisper-lite.exe"
+          $outDir = "dist"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $dst = Join-Path $outDir "whisper-lite-windows-x64.exe"
+          Copy-Item $src $dst -Force
+          $smokeOut = "smoke.txt"
+          $smokeErr = "smoke-err.txt"
+          Remove-Item $smokeOut, $smokeErr -Force -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath $dst -ArgumentList "--smoke-test" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $smokeOut -RedirectStandardError $smokeErr
+          if (Test-Path $smokeOut) { Get-Content $smokeOut }
+          if (Test-Path $smokeErr) {
+            $errText = Get-Content $smokeErr -Raw
+            if ($errText) { Write-Host "stderr: $errText" }
+          }
+          if ($proc.ExitCode -ne 0) {
+            throw "Windows smoke test failed with exit code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path $smokeOut) -or -not ((Get-Content $smokeOut -Raw) -match "smoke-test PASS")) {
+            throw "Windows smoke test output missing PASS marker"
+          }
+          $sizeMB = [math]::Round((Get-Item $dst).Length / 1MB, 2)
+          Write-Host "Staged $dst ($sizeMB MB)"
+
+      - name: Upload Windows asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/whisper-lite-windows-x64.exe
+          if-no-files-found: error
+
+  build-macos:
+    name: macOS (arm64 .dmg)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install CMake & LLVM (for whisper-rs-sys)
+        run: |
+          brew install cmake llvm
+          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
+
+      - name: Build macOS release binary (local-whisper enabled)
+        run: cargo build --release --features local-whisper
+
+      - name: Smoke test, package .app bundle, and build .dmg
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          BIN="target/release/whisper-lite"
+          OUTPUT="$("$BIN" --smoke-test)"
+          echo "$OUTPUT"
+          echo "$OUTPUT" | grep -q "smoke-test PASS"
+
+          RAW_TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          VERSION="${RAW_TAG#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then
+            VERSION="0.1.0"
+          fi
+
+          APP_DIR="dmg-root/WhisperLite.app"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" dist
+          cp "$BIN" "$APP_DIR/Contents/MacOS/whisper-lite"
+          chmod +x "$APP_DIR/Contents/MacOS/whisper-lite"
+          ln -s /Applications dmg-root/Applications
+
+          cat > "$APP_DIR/Contents/Info.plist" << PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>WhisperLite</string>
+            <key>CFBundleDisplayName</key>
+            <string>WhisperLite</string>
+            <key>CFBundleIdentifier</key>
+            <string>io.github.aarush-ships.wisper-rs</string>
+            <key>CFBundleExecutable</key>
+            <string>whisper-lite</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>NSMicrophoneUsageDescription</key>
+            <string>WhisperLite captures microphone audio to transcribe your dictation locally or via your chosen BYOK provider.</string>
+          </dict>
+          </plist>
+          PLIST
+
+          DMG="dist/whisper-lite-macos-arm64.dmg"
+          hdiutil create -volname "WhisperLite" -srcfolder dmg-root -ov -format UDZO "$DMG"
+          ls -lh "$DMG"
+
+      - name: Upload macOS asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/whisper-lite-macos-arm64.dmg
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux (x86_64 .tar.gz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system libraries, CMake & libclang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake \
+            libclang-dev \
+            libglib2.0-dev \
+            libgtk-3-dev \
+            libasound2-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev \
+            libxkbcommon-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Linux release binary (local-whisper enabled)
+        run: cargo build --release --features local-whisper
+
+      - name: Smoke test & package tarball
+        run: |
+          set -euo pipefail
+          BIN="target/release/whisper-lite"
+          OUTPUT="$("$BIN" --smoke-test)"
+          echo "$OUTPUT"
+          echo "$OUTPUT" | grep -q "smoke-test PASS"
+
+          STAGE="whisper-lite-linux-x86_64"
+          mkdir -p "$STAGE" dist
+          cp "$BIN" README.md LICENSE "$STAGE/"
+          tar -czf "dist/whisper-lite-linux-x86_64.tar.gz" "$STAGE"
+          ls -lh "dist/whisper-lite-linux-x86_64.tar.gz"
+
+      - name: Upload Linux asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/whisper-lite-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built assets
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum whisper-lite-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Determine release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3.1.1
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "WhisperLite ${{ steps.meta.outputs.tag }}"
+          make_latest: "true"
+          generate_release_notes: true
+          body: |
+            Ultra-light pure-Rust voice dictation desktop app (**`local-whisper` enabled** on all desktop builds).
+
+            ### Downloads
+            | Platform | File | Notes |
+            | --- | --- | --- |
+            | Windows (x64) | `whisper-lite-windows-x64.exe` | Portable single-file binary with tray, Credential Manager, live RAM readout, and `WS_EX_NOACTIVATE` pill |
+            | macOS (Apple Silicon) | `whisper-lite-macos-arm64.dmg` | Unsigned `.app` bundle inside `.dmg` (right-click -> Open on first launch) |
+            | Linux (x86_64) | `whisper-lite-linux-x86_64.tar.gz` | Window-mode build (`--smoke-test` verified; requires GTK/ALSA/X11 runtime libs) |
+            | Checksums | `SHA256SUMS.txt` | Verify integrity with `sha256sum -c` / `Get-FileHash` |
+
+            > **Why no Android `.apk`?** WhisperLite is a desktop app built on `eframe`, `global-hotkey`, `tray-icon`, `arboard`, and `enigo` keyboard injection. An Android `.apk` would require a separate mobile IME/NDK app architecture.
+
+            ### Quick Verification
+            ```powershell
+            .\whisper-lite-windows-x64.exe --smoke-test
+            ```
+            Expected: exit code `0` with `whisper-lite smoke-test PASS`.
+          files: |
+            release-assets/whisper-lite-windows-x64.exe
+            release-assets/whisper-lite-macos-arm64.dmg
+            release-assets/whisper-lite-linux-x86_64.tar.gz
+            release-assets/SHA256SUMS.txt

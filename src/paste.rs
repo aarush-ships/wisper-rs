@@ -250,15 +250,20 @@ impl PasteBackend for RealPasteBackend {
         #[cfg(not(target_os = "windows"))]
         let v_key = Key::Unicode('v');
 
+        #[cfg(target_os = "macos")]
+        let mod_key = Key::Meta;
+        #[cfg(not(target_os = "macos"))]
+        let mod_key = Key::Control;
+
         enigo
-            .key(Key::Control, Direction::Press)
-            .map_err(|e| format!("Failed to press Ctrl: {e}"))?;
+            .key(mod_key, Direction::Press)
+            .map_err(|e| format!("Failed to press paste modifier: {e}"))?;
         let click_res = enigo
             .key(v_key, Direction::Click)
             .map_err(|e| format!("Failed to press V for paste: {e}"));
         let release_res = enigo
-            .key(Key::Control, Direction::Release)
-            .map_err(|e| format!("Failed to release Ctrl: {e}"));
+            .key(mod_key, Direction::Release)
+            .map_err(|e| format!("Failed to release paste modifier: {e}"));
         click_res.and(release_res)
     }
 

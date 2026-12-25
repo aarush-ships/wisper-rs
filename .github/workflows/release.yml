@@ -234,12 +234,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download built Windows & Linux assets
+      - name: Download built Windows asset
         uses: actions/download-artifact@v4
         with:
-          pattern: release-{windows,linux}
+          name: release-windows
           path: release-assets
-          merge-multiple: true
+
+      - name: Download built Linux asset
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets
 
       - name: Generate SHA256SUMS.txt
         run: |

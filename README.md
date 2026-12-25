@@ -34,7 +34,7 @@ All desktop release builds include bundled **`local-whisper` (whisper.cpp)** sup
 | Platform | Package | Download (Pinned `v0.1.0`) | Status & Notes |
 | --- | --- | --- | --- |
 | **Windows (x64)** | `.exe` (portable) | [whisper-lite-windows-x64.exe](https://github.com/aarush-ships/wisper-rs/releases/download/v0.1.0/whisper-lite-windows-x64.exe) | Primary target — tray icon, Credential Manager, live RAM readout, `WS_EX_NOACTIVATE` floating pill |
-| **macOS (Apple Silicon)** | `.dmg` (`.app` bundle) | [whisper-lite-macos-arm64.dmg](https://github.com/aarush-ships/wisper-rs/releases/download/v0.1.0/whisper-lite-macos-arm64.dmg) | Unsigned app bundle (on first open: right-click → **Open**); `Cmd+V` auto-paste |
+| **macOS (Apple Silicon)** | `.dmg` (`.app` bundle) | *Queued on CI* ([status](https://github.com/aarush-ships/wisper-rs/actions/workflows/release.yml)) | Unsigned `.app` bundle (`macos-15` + `llvm@18`, `Cmd+V` auto-paste); attaches automatically once macOS runner completes |
 | **Linux (x86_64)** | `.tar.gz` | [whisper-lite-linux-x86_64.tar.gz](https://github.com/aarush-ships/wisper-rs/releases/download/v0.1.0/whisper-lite-linux-x86_64.tar.gz) | Window-mode build (needs GTK 3 / ALSA / X11 runtime libs) |
 | **Android** | `.apk` | *Not available* | Desktop-only architecture ([why?](#faq--known-limitations)) |
 | **Integrity Checksums** | `SHA256SUMS.txt` | [SHA256SUMS.txt](https://github.com/aarush-ships/wisper-rs/releases/download/v0.1.0/SHA256SUMS.txt) | Verify downloads with `sha256sum -c` or `Get-FileHash` |

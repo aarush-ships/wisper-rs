@@ -225,8 +225,8 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish GitHub Release
-    needs: [build-windows, build-macos, build-linux]
+    name: Publish GitHub Release (Windows + Linux)
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -234,9 +234,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download built assets
+      - name: Download built Windows & Linux assets
         uses: actions/download-artifact@v4
         with:
+          pattern: release-{windows,linux}
           path: release-assets
           merge-multiple: true
 
@@ -263,15 +264,15 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           body: |
-            Ultra-light pure-Rust voice dictation desktop app (**`local-whisper` enabled** on all desktop builds).
+            Ultra-light pure-Rust voice dictation desktop app (**`local-whisper` enabled**).
 
             ### Downloads
             | Platform | File | Notes |
             | --- | --- | --- |
-            | Windows (x64) | `whisper-lite-windows-x64.exe` | Portable single-file binary with tray, Credential Manager, live RAM readout, and `WS_EX_NOACTIVATE` pill |
-            | macOS (Apple Silicon) | `whisper-lite-macos-arm64.dmg` | Unsigned `.app` bundle inside `.dmg` (right-click -> Open on first launch) |
-            | Linux (x86_64) | `whisper-lite-linux-x86_64.tar.gz` | Window-mode build (`--smoke-test` verified; requires GTK/ALSA/X11 runtime libs) |
-            | Checksums | `SHA256SUMS.txt` | Verify integrity with `sha256sum -c` / `Get-FileHash` |
+            | **Windows (x64)** | `whisper-lite-windows-x64.exe` | Portable single-file binary with tray, Credential Manager, live RAM readout, and `WS_EX_NOACTIVATE` pill |
+            | **Linux (x86_64)** | `whisper-lite-linux-x86_64.tar.gz` | Window-mode build (`--smoke-test` verified; requires GTK/ALSA/X11 runtime libs) |
+            | **macOS (Apple Silicon)** | `whisper-lite-macos-arm64.dmg` | Attaches automatically when the `macOS (arm64 .dmg)` CI job finishes |
+            | **Checksums** | `SHA256SUMS.txt` | Verify integrity with `sha256sum -c` / `Get-FileHash` |
 
             > **Why no Android `.apk`?** WhisperLite is a desktop app built on `eframe`, `global-hotkey`, `tray-icon`, `arboard`, and `enigo` keyboard injection. An Android `.apk` would require a separate mobile IME/NDK app architecture.
 
@@ -282,6 +283,42 @@ jobs:
             Expected: exit code `0` with `whisper-lite smoke-test PASS`.
           files: |
             release-assets/whisper-lite-windows-x64.exe
-            release-assets/whisper-lite-macos-arm64.dmg
             release-assets/whisper-lite-linux-x86_64.tar.gz
+            release-assets/SHA256SUMS.txt
+
+  publish-macos:
+    name: Attach macOS DMG to Release
+    needs: [build-windows, build-linux, build-macos, publish-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all built assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Regenerate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum whisper-lite-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Determine release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Upload macOS DMG and updated checksums
+        uses: softprops/action-gh-release@v3.1.1
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          files: |
+            release-assets/whisper-lite-macos-arm64.dmg
             release-assets/SHA256SUMS.txt

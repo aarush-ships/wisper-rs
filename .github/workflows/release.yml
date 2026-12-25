@@ -88,7 +88,7 @@ jobs:
 
   build-macos:
     name: macOS (arm64 .dmg)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -100,10 +100,11 @@ jobs:
       - name: Cache Cargo registry & target
         uses: Swatinem/rust-cache@v2
 
-      - name: Install CMake & LLVM (for whisper-rs-sys)
+      - name: Install CMake & LLVM 18 (for whisper-rs-sys bindgen)
         run: |
-          brew install cmake llvm
-          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list llvm@18 >/dev/null 2>&1 || brew install llvm@18
+          echo "LIBCLANG_PATH=$(brew --prefix llvm@18)/lib" >> "$GITHUB_ENV"
 
       - name: Build macOS release binary (local-whisper enabled)
         run: cargo build --release --features local-whisper
@@ -170,18 +171,19 @@ jobs:
 
   build-linux:
     name: Linux (x86_64 .tar.gz)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux system libraries, CMake & libclang
+      - name: Install Linux system libraries, CMake & libclang 18
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake \
-            libclang-dev \
+            libclang-18-dev \
+            clang-18 \
             libglib2.0-dev \
             libgtk-3-dev \
             libasound2-dev \
@@ -190,6 +192,7 @@ jobs:
             libxkbcommon-dev \
             libxcb-shape0-dev \
             libxcb-xfixes0-dev
+          echo "LIBCLANG_PATH=/usr/lib/llvm-18/lib" >> "$GITHUB_ENV"
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
